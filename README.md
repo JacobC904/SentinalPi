@@ -74,9 +74,13 @@ The SentinelPi dashboard provides automatically refreshed information about:
 
 The dashboard uses an ASCII-inspired security terminal design and updates approximately every three seconds.
 
-## Installation
+## Installation and Setup
 
-Detailed installation and configuration steps will be documented below, including hotspot setup, Pi-hole configuration, WireGuard routing, and the VPN kill switch.
+See [SETUP.md](SETUP.md) for the installation and configuration guide.
+
+The guide covers the Wi-Fi hotspot, Pi-hole DNS filtering, ProtonVPN/WireGuard, persistent VPN kill switch, dashboard installation, and verification tests.
+
+A personal ProtonVPN WireGuard configuration is required and is not included in this repository for security reasons.
 
 ## Security Considerations
 
