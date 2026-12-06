@@ -1,0 +1,21 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.conf
+
+# Local files
+*.log
+.DS_Store
+.vscode/
+.idea/

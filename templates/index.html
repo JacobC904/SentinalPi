@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SentinelPi</title>
+
+    <style>
+        body {
+            background: #000;
+            color: #ff9d00;
+            font-family: monospace;
+            padding: 24px;
+        }
+
+        pre {
+            font-size: 16px;
+            line-height: 1.45;
+            margin: 0;
+        }
+
+        .header {
+            color: #ff9d00;
+            white-space: pre;
+        }
+
+        .online {
+            color: #00ff66;
+        }
+
+        .offline {
+            color: #ff3b3b;
+        }
+
+        .warning {
+            color: #ffd166;
+        }
+
+        .muted {
+            color: #666;
+        }
+
+        .system-state {
+            margin-top: 18px;
+            margin-bottom: 22px;
+            font-size: 18px;
+        }
+
+        .divider {
+            margin: 20px 0;
+        }
+
+        .protection-path {
+            display: grid;
+
+            grid-template-columns:
+                max-content
+                5ch
+                max-content
+                5ch
+                max-content
+                5ch
+                max-content
+                5ch
+                max-content;
+
+            align-items: center;
+            width: max-content;
+
+            font-size: 17px;
+            margin-top: 25px;
+            margin-bottom: 10px;
+        }
+
+        .path-node {
+            text-align: center;
+            min-width: 90px;
+        }
+
+        .path-label {
+            display: block;
+        }
+
+        .path-dot {
+            display: block;
+            margin-top: 8px;
+            font-size: 14px;
+        }
+
+        .flow {
+            text-align: center;
+            color: #ff9d00;
+        }
+
+        .blocked-message {
+            margin-top: 18px;
+            margin-bottom: 28px;
+            font-size: 16px;
+        }
+
+        .status-panel {
+            margin-top: 10px;
+            white-space: pre;
+        }
+    </style>
+</head>
+
+<body>
+
+<pre class="header">
+ ███████╗███████╗███╗   ██╗████████╗██╗███╗   ██╗███████╗██╗     ██████╗ ██╗
+ ██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║████╗  ██║██╔════╝██║     ██╔══██╗██║
+ ███████╗█████╗  ██╔██╗ ██║   ██║   ██║██╔██╗ ██║█████╗  ██║     ██████╔╝██║
+ ╚════██║██╔══╝  ██║╚██╗██║   ██║   ██║██║╚██╗██║██╔══╝  ██║     ██╔═══╝ ██║
+ ███████║███████╗██║ ╚████║   ██║   ██║██║ ╚████║███████╗███████╗██║     ██║
+ ╚══════╝╚══════╝╚═╝  ╚═══╝   ╚═╝   ╚═╝╚═╝  ╚═══╝╚══════╝╚══════╝╚═╝     ╚═╝
+
+                       SECURITY GATEWAY
+</pre>
+
+<div class="system-state">
+    SYSTEM STATE:
+    <span id="system_state">CHECKING</span>
+    <span id="mascot">(o_o)</span>
+</div>
+
+<pre class="divider">============================================================</pre>
+
+<div class="protection-path">
+
+    <div class="path-node">
+        <span id="device_node" class="path-label">[DEVICE]</span>
+        <span id="device_dot" class="path-dot">●</span>
+    </div>
+
+    <span id="flow1" class="flow">&gt;&gt;&gt;</span>
+
+    <div class="path-node">
+        <span id="dns_node" class="path-label">[DNS]</span>
+        <span id="dns_dot" class="path-dot">●</span>
+    </div>
+
+    <span id="flow2" class="flow">&gt;&gt;&gt;</span>
+
+    <div class="path-node">
+        <span id="kill_node" class="path-label">[KILLSWITCH]</span>
+        <span id="kill_dot" class="path-dot">●</span>
+    </div>
+
+    <span id="flow3" class="flow">&gt;&gt;&gt;</span>
+
+    <div class="path-node">
+        <span id="vpn_node" class="path-label">[VPN]</span>
+        <span id="vpn_dot" class="path-dot">●</span>
+    </div>
+
+    <span id="flow4" class="flow">&gt;&gt;&gt;</span>
+
+    <div class="path-node">
+        <span id="internet_node" class="path-label">[INTERNET]</span>
+        <span id="internet_dot" class="path-dot">●</span>
+    </div>
+
+</div>
+
+<div id="blocked_message" class="blocked-message">
+    PATH STATUS: CHECKING
+</div>
+
+<pre class="status-panel">
+VPN .......... <span id="vpn">LOADING</span>
+PI-HOLE ...... <span id="pihole">LOADING</span>
+KILLSWITCH ... <span id="killswitch">LOADING</span>
+HOTSPOT ...... <span id="hotspot">LOADING</span>
+UPSTREAM ..... <span id="upstream_wifi">LOADING</span>
+
+UPTIME ....... <span id="uptime">LOADING</span>
+CPU TEMP ..... <span id="cpu_temp">LOADING</span>
+</pre>
+
+<script>
+
+let animationFrame = 0;
+
+const flowFrames = [
+    ">--",
+    ">>-",
+    ">>>",
+    "->>",
+    "-->"
+];
+
+async function updateStatus() {
+    try {
+        const response = await fetch("/api/status");
+        const data = await response.json();
+
+        updateField("vpn", data.vpn);
+        updateField("pihole", data.pihole);
+        updateField("killswitch", data.killswitch);
+        updateField("hotspot", data.hotspot);
+        updateField("upstream_wifi", data.upstream_wifi);
+
+        document.getElementById("uptime").textContent = data.uptime;
+        document.getElementById("cpu_temp").textContent = data.cpu_temp;
+
+        updateSystemState(data);
+        updateProtectionPath(data);
+
+    } catch (error) {
+
+        const state = document.getElementById("system_state");
+
+        state.textContent = "ERROR";
+        state.className = "offline";
+
+        document.getElementById("mascot").textContent = "(x_x)";
+
+        const message = document.getElementById("blocked_message");
+
+        message.textContent = "DASHBOARD CONNECTION ERROR";
+        message.className = "blocked-message offline";
+    }
+}
+
+function updateField(id, value) {
+
+    const element = document.getElementById(id);
+
+    element.textContent = value.toUpperCase();
+
+    if (value === "online" || value === "armed") {
+        element.className = "online";
+    } else {
+        element.className = "offline";
+    }
+}
+
+function updateSystemState(data) {
+
+    const state = document.getElementById("system_state");
+    const mascot = document.getElementById("mascot");
+
+    if (
+        data.vpn !== "online" &&
+        data.killswitch === "armed"
+    ) {
+        state.textContent = "VPN BLOCKED";
+        state.className = "warning";
+
+        mascot.textContent = "(>_<)";
+        return;
+    }
+
+    if (
+        data.vpn === "online" &&
+        data.pihole === "online" &&
+        data.killswitch === "armed" &&
+        data.hotspot === "online" &&
+        data.upstream_wifi === "online"
+    ) {
+        state.textContent = "HEALTHY";
+        state.className = "online";
+
+        mascot.textContent = "(^_^)";
+        return;
+    }
+
+    if (
+        data.pihole === "offline" ||
+        data.hotspot === "offline" ||
+        data.upstream_wifi === "offline"
+    ) {
+        state.textContent = "WARNING";
+        state.className = "warning";
+
+        mascot.textContent = "(O_O)";
+        return;
+    }
+
+    state.textContent = "MONITORING";
+    state.className = "warning";
+
+    mascot.textContent = "(o_o)";
+}
+
+function setNode(id, healthy) {
+
+    const element = document.getElementById(id);
+
+    if (healthy) {
+        element.className =
+            element.classList.contains("path-dot")
+            ? "path-dot online"
+            : "path-label online";
+    } else {
+        element.className =
+            element.classList.contains("path-dot")
+            ? "path-dot offline"
+            : "path-label offline";
+    }
+}
+
+function updateProtectionPath(data) {
+
+    const vpnOnline =
+        data.vpn === "online";
+
+    const dnsOnline =
+        data.pihole === "online";
+
+    const killArmed =
+        data.killswitch === "armed";
+
+    const hotspotOnline =
+        data.hotspot === "online";
+
+    const upstreamOnline =
+        data.upstream_wifi === "online";
+
+    setNode(
+        "device_node",
+        hotspotOnline
+    );
+
+    setNode(
+        "device_dot",
+        hotspotOnline
+    );
+
+    setNode(
+        "dns_node",
+        dnsOnline
+    );
+
+    setNode(
+        "dns_dot",
+        dnsOnline
+    );
+
+    setNode(
+        "kill_node",
+        killArmed
+    );
+
+    setNode(
+        "kill_dot",
+        killArmed
+    );
+
+    setNode(
+        "vpn_node",
+        vpnOnline
+    );
+
+    setNode(
+        "vpn_dot",
+        vpnOnline
+    );
+
+    const internetHealthy =
+        vpnOnline &&
+        dnsOnline &&
+        killArmed &&
+        hotspotOnline &&
+        upstreamOnline;
+
+    setNode(
+        "internet_node",
+        internetHealthy
+    );
+
+    setNode(
+        "internet_dot",
+        internetHealthy
+    );
+
+    const blockedMessage =
+        document.getElementById(
+            "blocked_message"
+        );
+
+    if (
+        !vpnOnline &&
+        killArmed
+    ) {
+
+        blockedMessage.textContent =
+            "!! TRAFFIC BLOCKED BY KILLSWITCH !!  (>_<)";
+
+        blockedMessage.className =
+            "blocked-message warning";
+
+    } else if (
+        !dnsOnline ||
+        !hotspotOnline ||
+        !upstreamOnline
+    ) {
+
+        blockedMessage.textContent =
+            "!! NETWORK PATH DEGRADED !!  (O_O)";
+
+        blockedMessage.className =
+            "blocked-message warning";
+
+    } else if (
+        internetHealthy
+    ) {
+
+        blockedMessage.textContent =
+            "PATH STATUS: PROTECTED";
+
+        blockedMessage.className =
+            "blocked-message online";
+
+    } else {
+
+        blockedMessage.textContent =
+            "PATH STATUS: CHECKING";
+
+        blockedMessage.className =
+            "blocked-message warning";
+    }
+}
+
+function animateFlow() {
+
+    const frame =
+        flowFrames[animationFrame];
+
+    const vpnHealthy =
+        document
+        .getElementById("vpn")
+        .textContent === "ONLINE";
+
+    const killHealthy =
+        document
+        .getElementById("killswitch")
+        .textContent === "ARMED";
+
+    document.getElementById("flow1").textContent =
+        frame;
+
+    document.getElementById("flow2").textContent =
+        frame;
+
+    document.getElementById("flow1").className =
+        "flow online";
+
+    document.getElementById("flow2").className =
+        "flow online";
+
+    if (vpnHealthy) {
+
+        document.getElementById("flow3").textContent =
+            frame;
+
+        document.getElementById("flow4").textContent =
+            frame;
+
+        document.getElementById("flow3").className =
+            "flow online";
+
+        document.getElementById("flow4").className =
+            "flow online";
+
+    } else if (killHealthy) {
+
+        document.getElementById("flow3").textContent =
+            "X-X";
+
+        document.getElementById("flow4").textContent =
+            "---";
+
+        document.getElementById("flow3").className =
+            "flow offline";
+
+        document.getElementById("flow4").className =
+            "flow muted";
+
+    } else {
+
+        document.getElementById("flow3").textContent =
+            frame;
+
+        document.getElementById("flow4").textContent =
+            frame;
+
+        document.getElementById("flow3").className =
+            "flow warning";
+
+        document.getElementById("flow4").className =
+            "flow warning";
+    }
+
+    animationFrame++;
+
+    if (
+        animationFrame >=
+        flowFrames.length
+    ) {
+        animationFrame = 0;
+    }
+}
+
+updateStatus();
+
+setInterval(
+    updateStatus,
+    3000
+);
+
+setInterval(
+    animateFlow,
+    350
+);
+
+</script>
+
+</body>
+</html>
